@@ -1,32 +1,22 @@
 import { useAuth } from "@/context/AuthContext";
-import { UserService } from "@/services/userService";
-import type { User } from "@/types/user";
-import { useCallback, useEffect, useState } from "react";
+import { getUserInfo, isTokenExpired } from "@/services/userService";
+import {
+	type CursusUser,
+	PROJECTS_FIELDS,
+	type ProjectUser,
+	USER_FIELDS,
+	type User,
+} from "@/types/user";
+import { useState } from "react";
 
 export const useUserInfo = () => {
-	const { tokens } = useAuth();
-	const [userService, setUserService] = useState<UserService | null>(null);
+	const { tokens, refreshToken, initializing, setUserInfos } = useAuth();
 	const [user, setUser] = useState<User | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
 
-	// Créer le service utilisateur quand les tokens changent
-	useEffect(() => {
-		if (tokens) {
-			const service = new UserService(
-				tokens.access_token,
-				tokens.refresh_token,
-				tokens.expires_in,
-			);
-			setUserService(service);
-		} else {
-			setUserService(null);
-		}
-	}, [tokens]);
-
-	const loadUserData = useCallback(async () => {
-		if (!userService || !tokens) {
-			setError("Non connecté");
+	const loadUserData = async () => {
+		if (!tokens || initializing) {
 			setLoading(false);
 			return;
 		}
@@ -35,35 +25,71 @@ export const useUserInfo = () => {
 			setLoading(true);
 			setError(null);
 
-			// Charger les informations utilisateur avec les fields spécifiés
-			const userData = await userService.getUserInfo(async () => {
-				// Callback de refresh - à implémenter si nécessaire
-				console.log("Token expiré, refresh nécessaire");
-			}, "id,login,email,image,displayname,correction_point,wallet,cursus_users{level,grade}");
+			if (isTokenExpired(tokens)) {
+				await refreshToken();
+				return;
+			}
+
+			const userData = await getUserInfo(
+				tokens.access_token,
+				USER_FIELDS + "," + PROJECTS_FIELDS,
+			);
 
 			if (userData) {
 				setUser(userData);
+
+				const activeCursusData =
+					userData.cursus_users?.find((cursus: CursusUser) => !cursus.end_at) ||
+					userData.cursus_users?.[0];
+
+				const skills = activeCursusData?.skills || [];
+				const activeCursus = activeCursusData || null;
+
+				const completedProjects =
+					userData.projects_users?.filter(
+						(project: ProjectUser) =>
+							project.status === "finished" || project.status === "failed",
+					) || [];
+
+				const stats = {
+					total: completedProjects.length,
+					successful: completedProjects.filter(
+						(project: ProjectUser) => project["validated?"] === true,
+					).length,
+					failed: completedProjects.filter(
+						(project: ProjectUser) => project["validated?"] === false,
+					).length,
+					successRate:
+						completedProjects.length > 0
+							? (completedProjects.filter(
+									(project: ProjectUser) => project["validated?"] === true,
+								).length /
+									completedProjects.length) *
+								100
+							: 0,
+				};
+
+				setUserInfos({
+					user: userData,
+					skills,
+					activeCursus,
+					completedProjects,
+					stats,
+				});
+				console.log("UserInfos update avec succès");
 			}
-		} catch (err) {
-			console.error("Erreur lors du chargement des infos utilisateur:", err);
-			setError("Erreur lors du chargement des infos utilisateur");
+		} catch (error) {
+			console.error("Erreur lors du chargement des données:", error);
+			setError("Erreur lors du chargement des données");
 		} finally {
 			setLoading(false);
 		}
-	}, [userService, tokens]);
-
-	useEffect(() => {
-		loadUserData();
-	}, [loadUserData]);
+	};
 
 	return {
 		user,
 		loading,
 		error,
-		refetch: () => {
-			setLoading(true);
-			// Recharger les données
-			loadUserData();
-		},
+		refetch: loadUserData,
 	};
 };

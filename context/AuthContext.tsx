@@ -1,6 +1,8 @@
 import { useSafeNavigation } from "@/hooks/useSafeNavigation";
 import { Auth42Service } from "@/services/42AuthService";
+import type { CursusUser, ProjectUser, Skill, User } from "@/types/user";
 import { createContext, useContext, useEffect, useState } from "react";
+import { Platform } from "react-native";
 
 export interface AuthTokens {
 	access_token: string;
@@ -9,11 +11,28 @@ export interface AuthTokens {
 	created_at: number;
 }
 
+export interface UserInfos {
+	user: User | null;
+	skills: Skill[];
+	activeCursus: CursusUser | null;
+	completedProjects: ProjectUser[];
+	stats: {
+		total: number;
+		successful: number;
+		failed: number;
+		successRate: number;
+	};
+}
+
 export interface AuthContextType {
 	tokens: AuthTokens | null;
 	initializing: boolean;
+	userInfos: UserInfos | null;
+	setUserInfos: (userInfos: UserInfos | null) => void;
+	setTokens: (tokens: AuthTokens | null) => void;
 	login: () => Promise<void>;
-	logout: () => void;
+	logout: () => Promise<void>;
+	killToken: () => void;
 	refreshToken: () => Promise<void>;
 }
 
@@ -30,6 +49,8 @@ export const useAuth = () => {
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 	const [tokens, setTokens] = useState<AuthTokens | null>(null);
 	const [initializing, setInitializing] = useState(false);
+	const [userInfos, setUserInfos] = useState<UserInfos | null>(null);
+
 	const { safeNavigate } = useSafeNavigation();
 
 	useEffect(() => {
@@ -44,6 +65,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 		setInitializing(true);
 		try {
 			const result = await Auth42Service.signInWith42();
+
+			if (Platform.OS === "web") {
+				console.log("🌐 Redirection vers 42 sur le web...");
+				return;
+			}
+
 			if (result?.access_token) {
 				const authTokens: AuthTokens = {
 					access_token: result.access_token,
@@ -64,20 +91,32 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
 	const logout = async () => {
 		try {
-			// Forcer la déconnexion de la session 42
 			await Auth42Service.forceLogout();
-
-			// Nettoyer complètement l'état
-			setTokens(null);
-			console.log("🚪 Logout effectué - Session 42 fermée");
 		} catch (error) {
 			console.error("Erreur lors du logout:", error);
-			// Forcer le nettoyage même en cas d'erreur
+		} finally {
 			setTokens(null);
+			setUserInfos(null);
+			console.log(
+				"🚪 Logout effectué - Session 42 fermée et données réinitialisées",
+			);
 		}
 	};
 
+	const killToken = async () => {
+		if (!tokens) return;
+		setTokens({
+			...tokens,
+			access_token: "",
+		});
+	};
+
 	const refreshToken = async () => {
+		if (initializing) {
+			console.log("🔄 Refresh déjà en cours, attente...");
+			return;
+		}
+
 		setInitializing(true);
 		if (!tokens?.refresh_token) {
 			throw new Error("Pas de refresh token disponible");
@@ -96,34 +135,31 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 				};
 				setTokens(newTokens);
 				console.log("🔄 Token rafraîchi avec succès");
+			} else {
+				logout();
 			}
 		} catch (error) {
 			console.error("❌ Erreur lors du rafraîchissement du token:", error);
-			logout();
+			setTokens(null);
+			setUserInfos(null);
+			console.log(
+				"🚪 Logout effectué - Session 42 fermée et données réinitialisées",
+			);
 			throw error;
 		} finally {
 			setInitializing(false);
 		}
 	};
 
-	const isTokenExpired = () => {
-		if (!tokens) return true;
-		const now = Date.now();
-		const expiresAt = tokens.created_at + tokens.expires_in * 1000;
-		return now >= expiresAt;
-	};
-
-	const ensureValidToken = async () => {
-		if (isTokenExpired()) {
-			await refreshToken();
-		}
-	};
-
 	const value = {
 		tokens,
 		initializing,
+		userInfos,
+		setUserInfos,
+		setTokens,
 		login,
 		logout,
+		killToken,
 		refreshToken,
 	};
 

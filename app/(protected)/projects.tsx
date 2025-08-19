@@ -1,12 +1,23 @@
-import { useProjectsPage } from "@/hooks/useProjectsPage";
+import { useAuth } from "@/context/AuthContext";
 import { LinearGradient } from "expo-linear-gradient";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 const Projects = () => {
-	const { skills, activeCursus, completedProjects, loading, error, stats } =
-		useProjectsPage();
+	const { userInfos, initializing } = useAuth();
 
-	if (loading) {
+	const {
+		skills = [],
+		activeCursus,
+		completedProjects = [],
+		stats = {
+			total: 0,
+			successful: 0,
+			failed: 0,
+			successRate: 0,
+		},
+	} = userInfos || {};
+
+	if (initializing) {
 		return (
 			<View style={styles.container}>
 				<Text style={styles.loadingText}>Chargement...</Text>
@@ -14,10 +25,10 @@ const Projects = () => {
 		);
 	}
 
-	if (error) {
+	if (!userInfos) {
 		return (
 			<View style={styles.container}>
-				<Text style={styles.errorText}>{error}</Text>
+				<Text style={styles.loadingText}>Aucune donnée utilisateur</Text>
 			</View>
 		);
 	}
@@ -36,7 +47,6 @@ const Projects = () => {
 				)}
 			</LinearGradient>
 			<ScrollView style={styles.container}>
-				{/* Section Compétences */}
 				<View style={styles.section}>
 					<Text style={styles.sectionTitle}>Compétences</Text>
 
@@ -63,8 +73,6 @@ const Projects = () => {
 						<Text style={styles.noDataText}>Aucune compétence disponible</Text>
 					)}
 				</View>
-
-				{/* Section Projets */}
 				<View style={styles.section}>
 					<Text style={styles.sectionTitle}>Projets Terminés</Text>
 					<View style={styles.statsContainer}>

@@ -1,5 +1,6 @@
 import { CONFIG_42 } from "@/config/42";
 import * as WebBrowser from "expo-web-browser";
+import { Platform } from "react-native";
 
 export interface TokenResponse {
 	access_token: string;
@@ -13,7 +14,14 @@ export interface TokenResponse {
 export const Auth42Service = {
 	signInWith42: async (): Promise<TokenResponse | null> => {
 		try {
-			// Forcer la fermeture de toute session précédente
+			if (Platform.OS === "web") {
+				const state = Math.random().toString(36).substring(7);
+				const authUrl = `${CONFIG_42.AUTH_URL}?client_id=${CONFIG_42.CLIENT_ID}&redirect_uri=${encodeURIComponent(CONFIG_42.REDIRECT_URI)}&response_type=code&scope=${CONFIG_42.SCOPE}&prompt=login&state=${state}`;
+
+				window.location.href = authUrl;
+				return null;
+			}
+
 			await WebBrowser.coolDownAsync();
 
 			const state = Math.random().toString(36).substring(7);
@@ -32,13 +40,15 @@ export const Auth42Service = {
 				const code = url.searchParams.get("code");
 
 				if (code) {
-					console.log("Code d'autorisation reçu:", code);
+					console.log("Code d'autorisation reçu avec succès");
 					return await Auth42Service.exchangeCodeForToken(code);
 				} else {
 					console.log("Aucun code d'autorisation trouvé dans l'URL");
 				}
 			} else if (result.type === "cancel") {
 				console.log("Authentification annulée par l'utilisateur");
+			} else if (result.type === "dismiss") {
+				console.log("Authentification fermée par l'utilisateur");
 			} else {
 				console.error("Erreur d'authentification:", result);
 			}
@@ -104,7 +114,7 @@ export const Auth42Service = {
 
 			if (!response.ok) {
 				const errorText = await response.text();
-				console.error("Erreur lors du renouvellement du token:", errorText);
+				console.log("Erreur lors du renouvellement du token:", errorText);
 				return null;
 			}
 
@@ -175,10 +185,14 @@ export const Auth42Service = {
 
 	forceLogout: async (): Promise<void> => {
 		try {
-			await WebBrowser.coolDownAsync();
-			console.log("✅ Session web fermée avec succès");
+			if (Platform.OS !== "web") {
+				await WebBrowser.coolDownAsync();
+				console.log("✅ Session mobile fermée avec succès");
+			} else {
+				console.log("🌐 Session web - pas de fermeture nécessaire");
+			}
 		} catch (error) {
-			console.error("❌ Erreur lors de la fermeture de session web:", error);
+			console.error("❌ Erreur lors de la fermeture de session:", error);
 		}
 	},
 };

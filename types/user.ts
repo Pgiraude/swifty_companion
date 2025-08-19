@@ -55,3 +55,9 @@ export interface CursusUser {
 	updated_at: string;
 	skills: Skill[];
 }
+
+export const USER_FIELDS =
+	"id,login,email,image,displayname,correction_point,wallet,cursus_users{level,grade}";
+
+export const PROJECTS_FIELDS =
+	"cursus_users{id,level,grade,end_at,skills{id,name,level}},projects_users{id,project{id,name,slug},final_mark,marked,marked_at,status,validated?,updated_at}";

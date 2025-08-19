@@ -2,13 +2,20 @@ import { useAuth } from "@/context/AuthContext";
 import LButton, { LButtonVariant } from "@/design-system/LButton";
 import { useUserInfo } from "@/hooks/useUserInfo";
 import { LinearGradient } from "expo-linear-gradient";
+import { useEffect } from "react";
 import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
 
 const Profile = () => {
-	const { logout } = useAuth();
-	const { user, loading, error } = useUserInfo();
+	const { logout, killToken, userInfos, initializing, tokens } = useAuth();
+	const { refetch, loading } = useUserInfo();
 
-	if (loading) {
+	useEffect(() => {
+		if (tokens && !initializing) {
+			refetch();
+		}
+	}, []);
+
+	if (initializing || loading) {
 		return (
 			<View style={styles.container}>
 				<Text style={styles.loadingText}>Chargement...</Text>
@@ -16,25 +23,20 @@ const Profile = () => {
 		);
 	}
 
-	if (error) {
-		return (
-			<View style={styles.container}>
-				<Text style={styles.errorText}>{error}</Text>
-			</View>
-		);
-	}
-
-	if (!user) {
+	if (!userInfos) {
 		return (
 			<View style={styles.container}>
 				<Text style={styles.errorText}>Aucune donnée utilisateur</Text>
+				<LButton onPress={logout} variant={LButtonVariant.DELETE}>
+					Se déconnecter
+				</LButton>
 			</View>
 		);
 	}
 
 	const activeCursus =
-		user.cursus_users?.find((cursus: any) => !cursus.end_at) ||
-		user.cursus_users?.[0];
+		userInfos.user?.cursus_users?.find((cursus: any) => !cursus.end_at) ||
+		userInfos.user?.cursus_users?.[0];
 
 	return (
 		<View style={styles.container}>
@@ -44,10 +46,15 @@ const Profile = () => {
 					style={styles.header}
 				>
 					<View style={styles.profileHeader}>
-						<Image source={{ uri: user.image }} style={styles.profileImage} />
+						<Image
+							source={{ uri: userInfos.user?.image }}
+							style={styles.profileImage}
+						/>
 						<View style={styles.profileInfo}>
-							<Text style={styles.displayName}>{user.displayname}</Text>
-							<Text style={styles.login}>@{user.login}</Text>
+							<Text style={styles.displayName}>
+								{userInfos.user?.displayname}
+							</Text>
+							<Text style={styles.login}>@{userInfos.user?.login}</Text>
 							<Text style={styles.level}>
 								Niveau {activeCursus?.level?.toFixed(2) || "0"}
 							</Text>
@@ -59,15 +66,17 @@ const Profile = () => {
 					<Text style={styles.sectionTitle}>Informations</Text>
 					<View style={styles.infoItem}>
 						<Text style={styles.infoLabel}>Email:</Text>
-						<Text style={styles.infoValue}>{user.email}</Text>
+						<Text style={styles.infoValue}>{userInfos.user?.email}</Text>
 					</View>
 					<View style={styles.infoItem}>
 						<Text style={styles.infoLabel}>Points de correction:</Text>
-						<Text style={styles.infoValue}>{user.correction_point}</Text>
+						<Text style={styles.infoValue}>
+							{userInfos.user?.correction_point}
+						</Text>
 					</View>
 					<View style={styles.infoItem}>
 						<Text style={styles.infoLabel}>Wallet:</Text>
-						<Text style={styles.infoValue}>{user.wallet}</Text>
+						<Text style={styles.infoValue}>{userInfos.user?.wallet}</Text>
 					</View>
 					{activeCursus && (
 						<View style={styles.infoItem}>
@@ -76,11 +85,16 @@ const Profile = () => {
 						</View>
 					)}
 				</View>
-
 				<View style={styles.section}>
 					<Text style={styles.sectionTitle}>Actions</Text>
 					<LButton onPress={logout} variant={LButtonVariant.DELETE}>
 						Se déconnecter
+					</LButton>
+				</View>
+				<View style={styles.section}>
+					<Text style={styles.sectionTitle}>Actions</Text>
+					<LButton onPress={killToken} variant={LButtonVariant.DELETE}>
+						kill token
 					</LButton>
 				</View>
 			</ScrollView>
